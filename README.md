@@ -35,3 +35,5 @@ docker run --rm -v "${PWD}/backend:/app" -v expensetrack-m2:/root/.m2 -w /app ma
 ## Folders
 
 backend/ (Spring Boot) · frontend/ (React) · docker/ (Dockerfiles) · kubernetes/ · jenkins/ · ansible/ · terraform/ · monitoring/ · documentation/
+
+Branching demo: this line was added on a feature branch.
