@@ -1,0 +1,67 @@
+# Runs the whole app: MySQL + Spring Boot backend + React (nginx) frontend.
+# Start:  docker compose up --build -d
+# Stop:   docker compose down        (add -v to also delete the database volume)
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: expensetrack-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-expensetrack}
+      MYSQL_USER: ${MYSQL_USER:-expenseuser}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+    volumes:
+      - mysql-data:/var/lib/mysql          # persistent storage: data survives restarts
+    networks:
+      - expensetrack-net
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: ../docker/backend.Dockerfile
+    image: expensetrack-backend:1.0
+    container_name: expensetrack-backend
+    restart: on-failure
+    depends_on:
+      mysql:
+        condition: service_healthy         # wait until MySQL is really ready
+    environment:
+      DB_HOST: mysql                       # the service name acts as hostname
+      DB_PORT: "3306"
+      DB_NAME: ${MYSQL_DATABASE:-expensetrack}
+      DB_USER: ${MYSQL_USER:-expenseuser}
+      DB_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+      CORS_ORIGINS: http://localhost:3000
+    ports:
+      - "8080:8080"
+    networks:
+      - expensetrack-net
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: ../docker/frontend.Dockerfile
+    image: expensetrack-frontend:1.0
+    container_name: expensetrack-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "3000:80"
+    networks:
+      - expensetrack-net
+
+networks:
+  expensetrack-net:
+    driver: bridge
+
+volumes:
+  mysql-data:
