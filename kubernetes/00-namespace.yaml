@@ -1,0 +1,5 @@
+# A namespace is a separate "room" in the cluster that holds all ExpenseTrack objects.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: expensetrack

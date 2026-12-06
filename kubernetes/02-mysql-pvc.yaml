@@ -1,0 +1,13 @@
+# PersistentVolumeClaim: asks the cluster for 1 GiB of storage so MySQL data survives pod restarts.
+# Minikube's default storage class creates the volume automatically.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mysql-pvc
+  namespace: expensetrack
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi

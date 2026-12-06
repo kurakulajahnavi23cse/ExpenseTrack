@@ -1,0 +1,81 @@
+# MySQL database: a Deployment (runs the pod) + a Service (gives it the stable name "mysql").
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mysql
+  namespace: expensetrack
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate            # a database must never run two copies on the same volume
+  selector:
+    matchLabels:
+      app: mysql
+  template:
+    metadata:
+      labels:
+        app: mysql
+    spec:
+      containers:
+        - name: mysql
+          image: mysql:8.0
+          ports:
+            - containerPort: 3306
+          env:
+            # Passwords come from the Secret (never written in these files)
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: expensetrack-secret
+                  key: MYSQL_ROOT_PASSWORD
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: expensetrack-secret
+                  key: MYSQL_PASSWORD
+            # Names come from the ConfigMap
+            - name: MYSQL_DATABASE
+              valueFrom:
+                configMapKeyRef:
+                  name: expensetrack-config
+                  key: DB_NAME
+            - name: MYSQL_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: expensetrack-config
+                  key: DB_USER
+          volumeMounts:
+            - name: mysql-storage
+              mountPath: /var/lib/mysql
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - mysqladmin ping -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" --silent
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            failureThreshold: 12
+          resources:
+            requests:
+              memory: 384Mi
+              cpu: 100m
+            limits:
+              memory: 768Mi
+      volumes:
+        - name: mysql-storage
+          persistentVolumeClaim:
+            claimName: mysql-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql
+  namespace: expensetrack
+spec:
+  type: ClusterIP             # reachable only inside the cluster
+  selector:
+    app: mysql
+  ports:
+    - port: 3306
+      targetPort: 3306

@@ -1,0 +1,12 @@
+# ConfigMap: NON-secret settings. The backend reads these as environment variables.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: expensetrack-config
+  namespace: expensetrack
+data:
+  DB_HOST: mysql            # name of the MySQL Service below
+  DB_PORT: "3306"
+  DB_NAME: expensetrack
+  DB_USER: expenseuser
+  CORS_ORIGINS: http://localhost:3000

@@ -1,0 +1,74 @@
+# Spring Boot backend: Deployment + Service named "backend" (nginx in the frontend calls http://backend:8080).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: expensetrack
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: backend
+  template:
+    metadata:
+      labels:
+        app: backend
+    spec:
+      # Wait until MySQL answers before starting the app (avoids start-up crashes)
+      initContainers:
+        - name: wait-for-mysql
+          image: mysql:8.0
+          command:
+            - sh
+            - -c
+            - until mysqladmin ping -h mysql --silent; do echo "waiting for mysql"; sleep 3; done
+      containers:
+        - name: backend
+          image: expensetrack-backend:1.0
+          imagePullPolicy: IfNotPresent   # image is loaded into Minikube, not pulled from the internet
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: expensetrack-config   # DB_HOST, DB_PORT, DB_NAME, DB_USER, CORS_ORIGINS
+          env:
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: expensetrack-secret
+                  key: MYSQL_PASSWORD
+          startupProbe:                    # gives the app up to 150 s to start
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8080
+            periodSeconds: 5
+            failureThreshold: 30
+          readinessProbe:                  # only send traffic when the app is ready
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8080
+            periodSeconds: 10
+          livenessProbe:                   # restart the pod if the app hangs
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8080
+            periodSeconds: 20
+          resources:
+            requests:
+              memory: 384Mi
+              cpu: 100m
+            limits:
+              memory: 768Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: expensetrack
+spec:
+  type: ClusterIP
+  selector:
+    app: backend
+  ports:
+    - port: 8080
+      targetPort: 8080
