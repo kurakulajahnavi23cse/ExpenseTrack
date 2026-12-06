@@ -1,0 +1,17 @@
+# Runs Jenkins in Docker.  Start:  docker compose -f jenkins/docker-compose.yml up --build -d
+# Jenkins UI: http://localhost:8081  (8080 is already used by the backend)
+services:
+  jenkins:
+    build: .
+    image: expensetrack-jenkins:1.0
+    container_name: expensetrack-jenkins
+    user: root
+    restart: unless-stopped
+    ports:
+      - "8081:8080"
+    volumes:
+      - jenkins-home:/var/jenkins_home                 # keeps jobs and settings
+      - /var/run/docker.sock:/var/run/docker.sock      # lets Jenkins run docker commands on your Docker Desktop
+
+volumes:
+  jenkins-home:
