@@ -1,0 +1,73 @@
+---
+# Playbook = a list of tasks Ansible runs on the machines in the inventory.
+# It prepares the ExpenseTrack environment and checks that the app is reachable.
+- name: Configure the ExpenseTrack application environment
+  hosts: local
+  gather_facts: true
+
+  vars:
+    app_name: ExpenseTrack
+    app_root: "{{ ansible_env.HOME }}/expensetrack-env"
+    app_dirs:
+      - config
+      - logs
+      - backups
+    required_packages:
+      - curl
+      - git
+    frontend_url: http://localhost:3000
+    backend_health_url: http://localhost:8080/actuator/health
+
+  tasks:
+    - name: Install required tools (curl, git)
+      become: true                       # needs sudo, so run with --ask-become-pass
+      ansible.builtin.apt:
+        name: "{{ required_packages }}"
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+      tags: packages
+
+    - name: Create the application folders
+      ansible.builtin.file:
+        path: "{{ app_root }}/{{ item }}"
+        state: directory
+        mode: "0755"
+      loop: "{{ app_dirs }}"
+
+    - name: Write the application config file from a template
+      ansible.builtin.template:
+        src: expensetrack.env.j2
+        dest: "{{ app_root }}/config/expensetrack.env"
+        mode: "0640"                     # owner read/write, group read, others nothing
+
+    - name: Check whether Docker is available
+      ansible.builtin.shell: docker --version 2>&1
+      register: docker_check
+      changed_when: false
+      failed_when: false
+
+    - name: Show the Docker result
+      ansible.builtin.debug:
+        msg: "{{ docker_check.stdout if docker_check.rc == 0 else 'Docker CLI not available in this WSL distro (the app can still run in Docker Desktop)' }}"
+
+    - name: Check the frontend
+      ansible.builtin.uri:
+        url: "{{ frontend_url }}"
+        timeout: 5
+      register: frontend_check
+      failed_when: false
+
+    - name: Check the backend health endpoint
+      ansible.builtin.uri:
+        url: "{{ backend_health_url }}"
+        timeout: 5
+      register: backend_check
+      failed_when: false
+
+    - name: Report the application status
+      ansible.builtin.debug:
+        msg:
+          - "Frontend: {{ 'UP' if frontend_check.status == 200 else 'not reachable (start the app first)' }}"
+          - "Backend:  {{ 'UP' if backend_check.status == 200 else 'not reachable (start the app first)' }}"
+          - "Config written to {{ app_root }}/config/expensetrack.env"
